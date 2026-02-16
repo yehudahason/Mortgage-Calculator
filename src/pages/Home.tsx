@@ -1,5 +1,13 @@
+import LeftPanel from "../components/LeftPanel";
+import RightPanel from "../components/RightPanel";
+
 const Home = () => {
-    return ( <h1>Home</h1> );
-}
- 
+  return (
+    <div className="card">
+      <LeftPanel />
+      <RightPanel />
+    </div>
+  );
+};
+
 export default Home;
