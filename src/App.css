@@ -44,13 +44,14 @@ body {
   justify-content: center;
   align-items: center;
   background-color: var(--color-slate-100);
+  min-height: 100vh;
 }
 
 .main {
   display: flex;
   justify-content: center;
   align-items: center;
-  min-height: 100vh;
+  flex-direction: column;
 }
 .card {
   display: flex;
@@ -59,9 +60,20 @@ body {
   background-color: var(--color-white);
   border-radius: 0;
   box-shadow: 0px 4px 8px rgba(0, 0, 0, 0.1);
-  height: 1188px;
+  min-height: 1188px;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
 .calculator {
   display: flex;
   flex-direction: column;
@@ -79,10 +91,11 @@ form {
   background-color: var(--color-slate-900);
 
   height: 606px;
-  padding: 32px 24px;
+  padding: 32px 10px;
   display: flex;
   gap: 16px;
   flex-direction: column;
+  width: 100%;
 }
 .results h2 {
   color: var(--color-white);
@@ -96,6 +109,7 @@ form {
   font: var(--text-preset-4);
   letter-spacing: var(--text-preset-4-letter-spacing);
   margin-bottom: 12px;
+  max-width: 484px;
 }
 body.err .results {
   height: 455px;
@@ -132,8 +146,8 @@ hr {
 }
 .result-card h3 {
   color: var(--color-lime);
-  font: var(--text-preset-1);
-  letter-spacing: var(--text-preset-1-letter-spacing);
+  font: var(--text-preset-2);
+  letter-spacing: var(--text-preset-2-letter-spacing);
 }
 .result-card p {
   margin: 2px 0 0;
@@ -290,7 +304,11 @@ span.right {
 .form-group {
   position: relative;
 }
-.form-group label {
+fieldset {
+  border: none;
+}
+.form-group label,
+.form-group legend {
   display: block;
   margin-bottom: 12px;
   color: var(--color-slate-700);
@@ -341,9 +359,6 @@ span.right {
   border-radius: 50%;
   padding-left: 8px;
 }
-.radio-group input[type="radio"]:checked {
-  /* border-color: #4f46e5; */
-}
 
 button {
   background-color: var(--color-lime);
@@ -369,32 +384,65 @@ button img {
   height: 24px;
   width: 24px;
 }
-@media (min-width: 690px) {
+
+.attribution {
+  font-family: sans-serif;
+  letter-spacing: 0.5px;
+  bottom: 1px;
+  font-size: 0.9rem;
+  text-align: center;
+  padding: 1rem;
+  color: rgb(209, 154, 82);
+}
+
+/* Links */
+.attribution a {
+  margin: 0 0.25rem;
+  text-decoration: none;
+  font-weight: 600;
+  color: rgb(210, 93, 50);
+}
+
+.attribution a:hover {
+  opacity: 0.5;
+}
+
+/* Separator dot */
+.separator {
+  margin: 0 0.5rem;
+  opacity: 0.6;
+}
+@media (min-width: 768px) {
   .main {
-    padding: 40px;
+    padding: 40px 0;
   }
   .card {
     width: 688px;
-    height: 1113px;
+    height: fit-content;
     flex-direction: column;
     border-radius: 1.5rem;
   }
   .calculator {
-    width: 688px;
     height: 606px;
     padding: 40px;
   }
   .results {
-    width: 688px;
+    width: fit-content;
+    min-width: 100%;
     height: 606px;
     padding: 1rem;
     border-radius: 0 0 1.5rem 1.5rem;
     padding: 40px;
   }
+  .result-card h3 {
+    font: var(--text-preset-1);
+    letter-spacing: var(--text-preset-1-letter-spacing);
+  }
 
   .result-card {
-    width: 608px;
-    height: 293px;
+    width: fit-content;
+    min-width: 100%;
+    height: 320px;
   }
   .calculator-header {
     flex-direction: row;
@@ -405,24 +453,27 @@ button img {
     flex-direction: row;
   }
   .result-card strong {
-    margin-top: -16px;
+    /* margin-top: -16px; */
   }
 }
 
-@media (min-width: 1010px) {
+@media (min-width: 1150px) {
   .card {
-    width: 1008px;
+    min-height: unset;
+    width: fit-content;
     height: 606px;
     flex-direction: row;
-    /* border-radius: 0 1rem 1rem 0; */
   }
   .results {
     border-radius: 0 1.5rem 1.5rem 5rem;
     height: 606px;
+    min-width: unset;
+    width: fit-content;
   }
   .result-card {
     min-height: 0;
-    width: 424px;
-    height: 293px;
+  }
+  .calculator {
+    width: 500px;
   }
 }
