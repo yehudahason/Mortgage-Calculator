@@ -1,42 +1,61 @@
-import type { Mortgage } from "../types/Mortgage";
+import type { Mortgage, MortgageResult } from "../types/Mortgage";
 
-export function calculate({ amount, years, annualRate, type }: Mortgage) {
-  const monthlyRate = annualRate / 100 / 12;
-  const numberOfPayments = years * 12;
+// The mortgage must have a positive, whole number of monthly payments.
+export function paymentCount(years: number): number | null {
+  const months = years * 12;
+  const rounded = Math.round(months);
+  return Number.isSafeInteger(rounded) &&
+    rounded > 0 &&
+    Math.abs(months - rounded) < 1e-8
+    ? rounded
+    : null;
+}
 
-  let rawMonthlyPayment = 0;
+export function calculate({
+  amount,
+  years,
+  annualRate,
+  type,
+}: Mortgage): MortgageResult {
+  const months = paymentCount(years);
+  const principalCents = Math.round(amount * 100);
 
-  if (type === "interestOnly") {
-    rawMonthlyPayment = amount * monthlyRate;
-  } else {
-    if (Math.abs(monthlyRate) < 1e-8) {
-      rawMonthlyPayment = amount / numberOfPayments;
-    } else {
-      const factor = Math.pow(1 + monthlyRate, numberOfPayments);
-      rawMonthlyPayment = (amount * monthlyRate * factor) / (factor - 1);
-    }
+  if (
+    !Number.isSafeInteger(principalCents) ||
+    principalCents <= 0 ||
+    Math.abs(amount - principalCents / 100) > 1e-8 ||
+    months === null ||
+    !Number.isFinite(annualRate) ||
+    annualRate < 0 ||
+    (type !== "repayment" && type !== "interestOnly")
+  ) {
+    throw new RangeError("Enter valid mortgage details.");
   }
 
-  // 1. Round the monthly payment first (this matches what is displayed)
-  const monthlyPayment = Number(rawMonthlyPayment.toFixed(2));
+  const monthlyRate = annualRate / 1200;
+  // log1p/expm1 avoid cancellation at tiny rates and overflow at large ones.
+  const monthly =
+    type === "interestOnly"
+      ? amount * monthlyRate
+      : monthlyRate === 0
+        ? amount / months
+        : amount * (monthlyRate / -Math.expm1(-months * Math.log1p(monthlyRate)));
 
-  // 2. Convert monthly payment to cents to avoid floating-point multiplication bugs
-  const monthlyCents = Math.round(monthlyPayment * 100);
-  const amountCents = Math.round(amount * 100);
+  // Round totals independently from the displayed monthly payment.
+  // An interest-only mortgage includes the principal due at the end.
+  const rawTotal = type === "interestOnly"
+    ? monthly * months + amount
+    : monthly * months;
+  const totalCents = Math.max(principalCents, Math.round(rawTotal * 100));
+  const monthlyCents = Math.round(monthly * 100);
 
-  let totalRepaymentCents = 0;
-  if (type === "interestOnly") {
-    totalRepaymentCents = monthlyCents * numberOfPayments + amountCents;
-  } else {
-    totalRepaymentCents = monthlyCents * numberOfPayments;
+  if (!Number.isSafeInteger(totalCents) || !Number.isSafeInteger(monthlyCents)) {
+    throw new RangeError("These values are too large to calculate accurately.");
   }
-
-  const totalInterestCents = totalRepaymentCents - amountCents;
 
   return {
-    monthly: monthlyPayment,
-    // Convert back from cents to standard currency units safely
-    total: totalRepaymentCents / 100,
-    interest: totalInterestCents / 100,
+    monthly: monthlyCents / 100,
+    total: totalCents / 100,
+    interest: (totalCents - principalCents) / 100,
   };
 }

@@ -1,12 +1,10 @@
+import { useState } from "react";
 import LeftPanel from "../components/LeftPanel";
 import RightPanel from "../components/RightPanel";
-import { useState } from "react";
+import type { DisplayedResults } from "../types/Mortgage";
+
 const Home = () => {
-  const [results, setResults] = useState<{
-    monthly: number;
-    total: number;
-    interest: number;
-  } | null>(null);
+  const [results, setResults] = useState<DisplayedResults | null>(null);
 
   return (
     <div className="card">

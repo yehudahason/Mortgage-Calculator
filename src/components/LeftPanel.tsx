@@ -1,253 +1,197 @@
-import React, { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import type { DisplayedResults } from "../types/Mortgage";
 import { calculate } from "../utils/calculate";
+import {
+  emptyFields,
+  fieldOrder,
+  validateMortgage,
+} from "../utils/validation";
+import type { FieldName, MortgageFields } from "../utils/validation";
 
-type MortgageType = "repayment" | "interestOnly";
-
-type ResultsProps = {
-  setResults: React.Dispatch<
-    React.SetStateAction<{
-      monthly: number;
-      total: number;
-      interest: number;
-    } | null>
-  >;
+type Props = {
+  setResults: (results: DisplayedResults | null) => void;
 };
 
-const LeftPanel = ({ setResults }: ResultsProps) => {
+type NumberField = Exclude<FieldName, "type">;
+
+const fieldDetails = {
+  amount: { label: "Mortgage Amount", unit: "£", spokenUnit: "pounds sterling", left: true },
+  years: { label: "Mortgage Term", unit: "years", spokenUnit: "years", left: false },
+  annualRate: { label: "Interest Rate", unit: "%", spokenUnit: "annual percent", left: false },
+};
+
+function fieldLabel(name: FieldName) {
+  return name === "type" ? "Mortgage Type" : fieldDetails[name].label;
+}
+
+function MortgageInput({
+  name,
+  value,
+  error,
+  onChange,
+  onBlur,
+}: {
+  name: NumberField;
+  value: string;
+  error?: string;
+  onChange: (value: string) => void;
+  onBlur: () => void;
+}) {
+  const { label, unit, spokenUnit, left } = fieldDetails[name];
+
+  return (
+    <div className={`form-group ${error ? "err" : ""}`}>
+      <label htmlFor={name}>
+        <span className="field-caption">
+          {label}<span className="sr-only"> ({spokenUnit})</span>
+        </span>
+        <span className={`input-group ${left ? "has-prefix" : "has-suffix"}`}>
+          <input
+            type="text"
+            id={name}
+            name={name}
+            inputMode="decimal"
+            required
+            value={value}
+            aria-invalid={!!error}
+            aria-describedby={error ? `${name}-error` : undefined}
+            onChange={(event) => onChange(event.target.value)}
+            onBlur={onBlur}
+          />
+          <span className={left ? "left" : "right"} aria-hidden="true">{unit}</span>
+        </span>
+      </label>
+      {error && <p id={`${name}-error`} className="field-error">{error}</p>}
+    </div>
+  );
+}
+
+const LeftPanel = ({ setResults }: Props) => {
   const base = import.meta.env.BASE_URL;
+  const [fields, setFields] = useState<MortgageFields>(emptyFields);
+  const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({});
+  const [calculationError, setCalculationError] = useState("");
+  const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null);
+  const validation = validateMortgage(fields);
 
-  const [amount, setAmount] = useState("");
-  const [years, setYears] = useState("");
-  const [annualRate, setAnnualRate] = useState("");
-  const [type, setType] = useState<MortgageType | "">("");
+  const errorFor = (name: FieldName) =>
+    touched[name] ? validation.errors[name] : undefined;
 
-  const [errors, setErrors] = useState({
-    amount: false,
-    years: false,
-    annualRate: false,
-    type: false,
-  });
-
-  const [touched, setTouched] = useState({
-    amount: false,
-    years: false,
-    annualRate: false,
-    type: false,
-  });
-
-  // ✅ Centralized validation logic
-  function validateField() {
-    return {
-      amount:
-        amount.trim() === "" ||
-        isNaN(Number(amount)) ||
-        parseFloat(amount) <= 0,
-      years:
-        years.trim() === "" || isNaN(Number(years)) || parseFloat(years) <= 0,
-      annualRate:
-        annualRate.trim() === "" ||
-        isNaN(Number(annualRate)) ||
-        parseFloat(annualRate) < 0,
-      type: type.trim() === "",
-    };
-  }
-
-  // ✅ Validate only touched fields
   useEffect(() => {
-    const validation = validateField();
+    if (focusRequest) document.getElementById(focusRequest.id)?.focus();
+  }, [focusRequest]);
 
-    const filteredErrors = {
-      amount: touched.amount && validation.amount,
-      years: touched.years && validation.years,
-      annualRate: touched.annualRate && validation.annualRate,
-      type: touched.type && validation.type,
-    };
-
-    setErrors(filteredErrors);
-  }, [amount, years, annualRate, type, touched]);
-
-  // ✅ Properly typed React Form Submit Event
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-
-    // Mark all fields touched on submit
-    const allTouched = {
-      amount: true,
-      years: true,
-      annualRate: true,
-      type: true,
-    };
-
-    setTouched(allTouched);
-
-    const validation = validateField();
-    setErrors(validation);
-
-    const hasErrors = Object.values(validation).some(Boolean);
-    // Extra safety guard: ensure type isn't empty string before calculating
-    if (hasErrors || type === "") return;
-
-    const mortgage = {
-      amount: parseFloat(amount),
-      years: parseFloat(years),
-      annualRate: parseFloat(annualRate),
-      type, // TypeScript now guarantees this is strictly "repayment" | "interestOnly"
-    };
-
-    const result = calculate(mortgage);
-    setResults(result);
+  function updateField<K extends FieldName>(name: K, value: MortgageFields[K]) {
+    setFields((previous) => ({ ...previous, [name]: value }));
+    setCalculationError("");
   }
+
+  function touchField(name: FieldName) {
+    setTouched((previous) => ({ ...previous, [name]: true }));
+  }
+
+  function handleClear() {
+    setFields(emptyFields);
+    setTouched({});
+    setCalculationError("");
+    setResults(null);
+    setFocusRequest({ id: "amount" });
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setTouched({ amount: true, years: true, annualRate: true, type: true });
+    setCalculationError("");
+
+    if (!validation.mortgage) {
+      setResults(null);
+      const firstInvalid = fieldOrder.find((name) => validation.errors[name]);
+      if (firstInvalid) setFocusRequest({ id: firstInvalid === "type" ? "repayment" : firstInvalid });
+      return;
+    }
+
+    try {
+      const result = calculate(validation.mortgage);
+      setResults({ ...result, type: validation.mortgage.type });
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      setResults(null);
+      setCalculationError(error.message);
+      setFocusRequest({ id: "calculation-error" });
+    }
+  }
+
+  function renderInput(name: NumberField) {
+    return (
+      <MortgageInput
+        name={name}
+        value={fields[name]}
+        error={errorFor(name)}
+        onChange={(value) => updateField(name, value)}
+        onBlur={() => touchField(name)}
+      />
+    );
+  }
+
+  const typeError = errorFor("type");
+  const errorSummary = fieldOrder
+    .filter((name) => errorFor(name))
+    .map((name) => `${fieldLabel(name)}: ${errorFor(name)}.`)
+    .join(" ");
 
   return (
     <div className="calculator">
       <div className="calculator-header">
         <h1>Mortgage Calculator</h1>
-        <a href={base}>Clear All</a>
+        <button type="button" className="clear-button" onClick={handleClear}>Clear All</button>
       </div>
 
-      {/* Simplified inline syntax passing the typed handler directly */}
-      <form onSubmit={handleSubmit}>
-        {/* Mortgage Amount */}
-        <div className={`form-group ${errors.amount ? "err" : ""}`}>
-          <label htmlFor="amount">Mortgage Amount</label>
-          <div className="input-group">
-            {errors.amount && (
-              <span id="amount-error" className="err amount" role="alert">
-                This field is required
-              </span>
-            )}
-            <input
-              type="text"
-              id="amount"
-              value={amount}
-              aria-invalid={errors.amount ? "true" : "false"}
-              aria-describedby={errors.amount ? "amount-error" : undefined}
-              onChange={(e) => {
-                setAmount(e.target.value);
-                setTouched((prev) => ({ ...prev, amount: true }));
-              }}
-            />
-            <span className="left" aria-hidden="true">
-              £
-            </span>
-          </div>
-        </div>
-
-        {/* Term & Rate */}
+      <form onSubmit={handleSubmit} noValidate autoComplete="off">
+        {renderInput("amount")}
         <div className="form-row">
-          <div className={`form-group ${errors.years ? "err" : ""}`}>
-            {/* Kept id/htmlFor matching while aligning the error hooks perfectly */}
-            <label htmlFor="years">Mortgage Term</label>
-            <div className="input-group">
-              {errors.years && (
-                <span id="years-error" className="err amount" role="alert">
-                  This field is required
-                </span>
-              )}
-              <input
-                type="text"
-                id="years"
-                value={years}
-                aria-invalid={errors.years ? "true" : "false"}
-                aria-describedby={errors.years ? "years-error" : undefined}
-                onChange={(e) => {
-                  setYears(e.target.value);
-                  setTouched((prev) => ({ ...prev, years: true }));
-                }}
-              />
-              <span className="right" aria-hidden="true">
-                years
-              </span>
-            </div>
-          </div>
-
-          <div className={`form-group ${errors.annualRate ? "err" : ""}`}>
-            <label htmlFor="annualRate">Interest Rate</label>
-            <div className="input-group">
-              {errors.annualRate && (
-                <span id="annualRate-error" className="err amount" role="alert">
-                  This field is required
-                </span>
-              )}
-              <input
-                type="text"
-                id="annualRate"
-                value={annualRate}
-                aria-invalid={errors.annualRate ? "true" : "false"}
-                aria-describedby={
-                  errors.annualRate ? "annualRate-error" : undefined
-                }
-                onChange={(e) => {
-                  setAnnualRate(e.target.value);
-                  setTouched((prev) => ({ ...prev, annualRate: true }));
-                }}
-              />
-              <span className="right" aria-hidden="true">
-                %
-              </span>
-            </div>
-          </div>
+          {renderInput("years")}
+          {renderInput("annualRate")}
         </div>
 
-        {/* Mortgage Type */}
-        <fieldset
-          className={`form-group ${errors.type ? "err" : ""}`}
-          aria-invalid={errors.type ? "true" : "false"}
-        >
-          <legend>Mortgage Type</legend>
+        <fieldset className={`form-group ${typeError ? "err" : ""}`}>
+          <legend>Mortgage Type<span className="sr-only"> (required)</span></legend>
           <div className="radio-group">
-            {errors.type && (
-              <span id="type-error" className="err amount" role="alert">
-                This field is required
-              </span>
-            )}
-            <label
-              className={
-                type === "repayment" ? "radio-label active" : "radio-label"
-              }
-            >
-              <input
-                type="radio"
-                name="type"
-                checked={type === "repayment"}
-                aria-describedby={errors.type ? "type-error" : undefined}
-                onChange={() => {
-                  setType("repayment");
-                  setTouched((prev) => ({ ...prev, type: true }));
-                }}
-              />
-              Repayment
-            </label>
-
-            <label
-              className={
-                type === "interestOnly" ? "radio-label active" : "radio-label"
-              }
-            >
-              <input
-                type="radio"
-                name="type"
-                checked={type === "interestOnly"}
-                aria-describedby={errors.type ? "type-error" : undefined}
-                onChange={() => {
-                  setType("interestOnly");
-                  setTouched((prev) => ({ ...prev, type: true }));
-                }}
-              />
-              Interest Only
-            </label>
+            {([
+              ["repayment", "Repayment"],
+              ["interestOnly", "Interest Only"],
+            ] as const).map(([type, label]) => (
+              <label key={type} className={`radio-label ${fields.type === type ? "active" : ""}`}>
+                <input
+                  type="radio"
+                  id={type}
+                  name="type"
+                  value={type}
+                  required
+                  checked={fields.type === type}
+                  aria-invalid={!!typeError}
+                  aria-describedby={typeError ? "type-error" : undefined}
+                  onChange={() => updateField("type", type)}
+                />
+                {label}
+              </label>
+            ))}
           </div>
+          {typeError && <p id="type-error" className="field-error">{typeError}</p>}
         </fieldset>
 
-        {/* Button */}
-        <button type="submit">
-          <img
-            src={`${base}assets/images/icon-calculator.svg`}
-            alt=""
-            aria-hidden="true"
-          />
+        <button type="submit" className="calculate-button">
+          <img src={`${base}assets/images/icon-calculator.svg`} alt="" />
           Calculate Repayments
         </button>
+        {calculationError && (
+          <p className="field-error" id="calculation-error" tabIndex={-1}>
+            {calculationError}
+          </p>
+        )}
+        <div className="sr-only" role="status" aria-atomic="true">
+          {errorSummary}
+        </div>
       </form>
     </div>
   );
